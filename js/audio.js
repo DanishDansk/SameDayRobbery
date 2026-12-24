@@ -77,15 +77,17 @@ export class Band {
   constructor(ctx) {
     this.ctx = ctx; this.master = ctx.createGain(); this.master.gain.value = 0.5;
     const c = ctx.createDynamicsCompressor(); c.threshold.value = -14; c.ratio.value = 5; this.master.connect(c); c.connect(ctx.destination);
-    this.rev = ctx.createConvolver(); const n = Math.floor(ctx.sampleRate * 1.7), b = ctx.createBuffer(2, n, ctx.sampleRate); for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); for (let i = 0; i < n; i++) d[i] = rnd() * Math.pow(1 - i / n, 3.2); } this.rev.buffer = b; const w = ctx.createGain(); w.gain.value = 0.34; this.rev.connect(w); w.connect(this.master);
+    const n = Math.floor(ctx.sampleRate * 1.7), b = ctx.createBuffer(2, n, ctx.sampleRate); for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); for (let i = 0; i < n; i++) d[i] = rnd() * Math.pow(1 - i / n, 3.2); } this.hall = b;
     this.layers = 6;
   }
+  // Every song gets its own output and its own echo, so stopping it silences all of it before the next one starts.
   start(id, layers) {
-    this.stop(); this.id = id; this.T = THEMES[id]; this.S = score(id); this.layers = layers ?? this.layers; this.step = 0; this.next = this.ctx.currentTime + 0.08; this.dt = 60 / this.T.bpm / 4;
-    this.bus = this.ctx.createGain(); this.bus.gain.value = LEVEL[id] ?? 1; this.bus.connect(this.master); const s = this.ctx.createGain(); s.gain.value = 0.5; this.bus.connect(s); s.connect(this.rev); this.send = s;
+    const c = this.ctx, gap = this.out ? 0.3 : 0.08; this.stop(); this.id = id; this.T = THEMES[id]; this.S = score(id); this.layers = layers ?? this.layers; this.step = 0; this.next = c.currentTime + gap; this.dt = 60 / this.T.bpm / 4;
+    this.out = c.createGain(); this.out.connect(this.master); this.bus = c.createGain(); this.bus.gain.value = LEVEL[id] ?? 1; this.bus.connect(this.out); const s = c.createGain(), rev = c.createConvolver(), w = c.createGain(); s.gain.value = 0.5; w.gain.value = 0.34; rev.buffer = this.hall; this.bus.connect(s); s.connect(rev); rev.connect(w); w.connect(this.out);
     if (typeof setInterval !== 'undefined' && !this.offline) { this.pump(); this.timer = setInterval(() => this.pump(), 60); }
   }
-  stop() { clearInterval(this.timer); this.timer = null; if (this.bus) { const b = this.bus, s = this.send, t = this.ctx.currentTime; b.gain.setTargetAtTime(0, t, 0.09); if (!this.offline) setTimeout(() => { b.disconnect(); s.disconnect(); }, 900); this.bus = null; } this.id = null; }
+  cut(g) { const t = this.ctx.currentTime; g.gain.setValueAtTime(1, t); g.gain.linearRampToValueAtTime(0, t + 0.12); if (!this.offline) setTimeout(() => g.disconnect(), 250); }
+  stop() { clearInterval(this.timer); this.timer = null; if (this.out) this.cut(this.out); if (this.fxb) this.cut(this.fxb); this.out = this.bus = this.fxb = this.id = null; }
   pump(until = this.ctx.currentTime + 0.22) { if (this.next < this.ctx.currentTime - 0.5) this.next = this.ctx.currentTime + 0.05; while (this.next < until) { this.play(this.step, this.next); this.step++; this.next += this.dt; } }
   play(step, t) {
     const T = this.T, L = this.layers, dn = Object.keys(T.dr);

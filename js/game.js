@@ -5,7 +5,6 @@ import './cast2.js';
 import { LEVELS, PLACE_LIST, STORY } from './levels.js';
 import { LOOK, BIG, buildSet, mapOf } from './sets.js';
 import { glowing } from './props.js';
-import { DEMOS } from './demo.js';
 import { Sim, PLACES, W as COLS, U, KEY, HOLE, CAGE, REWIND, rebuild, pack, unpack } from './sim.js';
 import { Band } from './audio.js';
 
@@ -31,10 +30,11 @@ for (let i = 0; i < 160; i++) { hide(bits, i); bits.setColorAt(i, new THREE.Colo
 function puff(x, y, n, cols, up = 3) { for (let i = 0; i < n; i++) { const k = dustAt++ % 160, d = dust[k]; Object.assign(d, { life: 0.5 + Math.random() * 0.4, x: x + (Math.random() - 0.5) * 0.8, y: y + Math.random() * 0.6, z: 0.6 + Math.random() * 0.6, vx: (Math.random() - 0.5) * 4, vy: up * (0.5 + Math.random()), r: Math.random() * 6 }); bits.setColorAt(k, new THREE.Color(cols[i % cols.length])); } bits.instanceColor.needsUpdate = true; }
 const loose = (root) => root.traverse((o) => { o.geometry?.dispose(); if (o.material?.map) o.material.map.dispose(); });
 let stageKey = null, stageSet = null, stageTicks = [], stageMap = null;
+const field = (c, night) => { scene.background = new THREE.Color(c); document.body.style.background = c; document.body.style.setProperty('--sky', c); document.body.classList.toggle('night', !!night); };
 // Each heist has its own map: scenery, light, weather.
 function setStage(level) {
   const place = level.place || 'egypt', key = `${place}${level.map || 0}`; if (stageKey === key) return; if (stageSet) { scene.remove(stageSet); loose(stageSet); } const { g, ticks } = buildSet(level), m = (stageMap = mapOf(level)), S = m.mood.sun || [], H = m.mood.hemi || []; stageKey = key; stageSet = g; stageTicks = ticks; stageReady = false; scene.add(g);
-  scene.background = new THREE.Color(m.sky); document.body.style.background = m.sky; document.body.style.setProperty('--sky', m.sky); document.body.classList.toggle('night', !!m.mood.night); scene.fog = m.mood.fog ? new THREE.Fog(m.sky, 44, 100) : null;
+  field(m.sky, m.mood.night); scene.fog = m.mood.fog ? new THREE.Fog(m.sky, 44, 100) : null;
   sun.color.set(S[0] || '#fff0d0'); sun.intensity = S[1] ?? 2.7; sun.position.set(S[2] ?? -9, S[3] ?? 22, S[4] ?? 20); hemi.color.set(H[0] || '#e6f6ff'); hemi.groundColor.set(H[1] || '#d39a62'); hemi.intensity = H[2] ?? 1.75; lamp.intensity = m.mood.lamp ? 60 : 0;
 }
 function build(level) {
@@ -98,23 +98,36 @@ const btn = (id, t, c = '') => `<button id="${id}" class="${c}">${t}</button>`;
 function card(html) { const c = $('#card'); c.classList.remove('low', 'main'); c.hidden = !html; if (html) { c.innerHTML = html; c.scrollTop = 0; (c.querySelector('.go') || c.querySelector('[aria-pressed=true]') || c.querySelector('button'))?.focus({ preventScroll: true }); } }
 function tip(t) { if (mode === 'title') t = ''; $('#tip').textContent = t || ''; $('#tip').hidden = !t; }
 const dots = (n) => `<i class="d" role="img" aria-label="${n} jumps">${'●'.repeat(n)}</i>`;
-// ---- Title screen: a real robbery plays behind it, a different place every time ----
-let demo = -1, turn = 0; const carry = () => `Carry on: ${LEVELS[resume.lv].name}, jump ${resume.runs.length + 1}`;
+// ---- Title screen: the hideout, with everybody you'll ever be around the pile. No stage, no guards. ----
+const carry = () => `Carry on: ${LEVELS[resume.lv].name}, jump ${resume.runs.length + 1}`;
 const upNext = () => LEVELS.findIndex((_, i) => isOpen(i) && !beaten(i));
 function title() {
-  mode = 'title'; document.body.classList.add('title'); hud(); tip(''); if (demo < 0 || !set || set.stage) demo = demo < 0 ? 0 : demo; show(demo); front(); size(); song(3, 'crew');
+  mode = 'title'; document.body.classList.add('title'); $('#tags').textContent = ''; hideout(); hud(); tip(''); front(); size(); at.set(0, 7.35, 0); song(3, 'crew');
+  canvas.style.transition = 'none'; canvas.style.opacity = 0; void canvas.offsetWidth; canvas.style.transition = canvas.style.opacity = '';
 }
-function show(k) {
-  demo = k % DEMOS.length; const [i, r] = DEMOS[demo], all = rebuild(LEVELS[i], r.map(unpack)); lv = i; build(LEVELS[lv]); sim = new Sim(LEVELS[lv], all || [], false); for (let n = 0; n < (calm ? 330 : 70); n++) sim.step(0); sim.events.length = 0; cast(); at.set(0, 7.35, 0);
+const GANG = [['thief', 0, 2.2, 5.6, 3.1], ['jar', -5.6, 2.2, 3.6, 2.5], ['goat', 5.7, 2.2, 3.6, 2.5], ['shrub', -10, 2.2, 1.6, 2.4], ['statue', 10, 2.2, 1.6, 2.4], ['chicken', 5.3, 8.1, -1.4, 1.7]];
+function hideout() {
+  if (stageKey === 'hideout') return; if (set) { scene.remove(set); loose(set); } if (stageSet) { scene.remove(stageSet); loose(stageSet); } stageKey = 'hideout'; stageSet = stageMap = null; stageTicks = []; sim = null; actors = []; field('#3d2a80', true); scene.fog = null;
+  sun.color.set('#ffe9c4'); sun.intensity = 2.9; sun.position.set(-9, 22, 20); hemi.color.set('#cfc4ff'); hemi.groundColor.set('#6a4bb8'); hemi.intensity = 1.9; lamp.intensity = 0;
+  Object.values(pool).forEach((a) => (a.visible = false)); cages.forEach((c) => (c.visible = false)); clock.visible = true; clock.position.set(0, 4.3, -2.6); const q = rng(11);
+  set = new THREE.Group(); set.add(mesh((b) => {
+    b.add(new THREE.CylinderGeometry(10.6, 10.6, 0.3, 64), '#5b43ae', 0, 7.6, -8, { rx: Math.PI / 2, shade: 0 });
+    b.cyl(0, 0.9, 1.4, 12.4, 12.4, 1.2, '#ff2f7d', { seg: 48 }); b.cyl(0, 1.5, 1.4, 11.9, 11.9, 0.7, '#ffe3b0', { seg: 48 });
+    for (const [x, y, w, h] of [[-5.4, 2.2, 3.2, 3], [5.3, 2.2, 3.4, 5.9], [-4.9, 5.2, 2.2, 2]]) { b.box(x, y, -1.6, w, h, 2.6, '#a5662e', { ch: 0.08 }); for (const v of [0.12, h - 0.42]) b.box(x, y + v, -1.6, w + 0.12, 0.3, 2.72, '#7b4c20', { ch: 0.04 }); }
+  }), mesh((b) => { for (let l = 0; l < 5; l++) for (let i = 0; i < 26 - l * 5; i++) { const a = q() * Math.PI * 2, d = (4.5 - l * 0.8) * Math.sqrt(q()); b.box(Math.cos(a) * d, 2.2 + l * 0.42, -1.4 + Math.sin(a) * d * 0.62, 1.05, 0.42, 0.6, q() > 0.4 ? '#ffc52e' : '#ffe07a', { ch: 0.07, rz: (q() - 0.5) * 0.35 }); } }, shiny)); scene.add(set);
+  party = GANG.map(([n, x, y, z, k], i) => { const a = take(n, 0); a.position.set(x, y, z); a.rotation.set(0, -x * 0.035, 0); a.scale.setScalar(k); return { a, y, p: i * 1.7, turn: -x * 0.035 }; });
 }
-function swap() { const my = ++turn; canvas.style.opacity = 0; setTimeout(() => { if (mode === 'title' && my === turn) show(demo + 1); canvas.style.opacity = ''; }, 420); }
 function front() {
   const n = Object.keys(best).length, next = upNext(), [id, t, s] = resume ? ['resume', 'Carry on', `${LEVELS[resume.lv].name}, jump ${resume.runs.length + 1} of ${LEVELS[resume.lv].loot.length}`] : next < 0 ? ['play', 'Play again', 'You finished everything. Show-off.'] : n ? ['play', 'Continue', `Heist ${next + 1}: ${LEVELS[next].name}`] : ['play', 'Play', 'Start in Egypt'];
   card(`<h1><span>Same Day</span> <span>Robbery</span></h1><p class="tag">Rob the place, jump back, and rob it again while all the earlier yous are still in there.</p><nav aria-label="Main menu"><button id="${id}" class="go">${t}<small>${s}</small></button>${btn('pick', 'Pick a heist')}${btn('hist', 'History corner')}${btn('how', 'How to play')}${btn('settings', 'Settings')}</nav>${n ? `<p class="tag">${n} of ${LEVELS.length} heists, ${medals()} of ${LEVELS.length * 3} medals</p>` : ''}`); $('#card').classList.add('main');
 }
 // ---- History corner: a page of its own, loaded the first time somebody opens it ----
-async function history(place) { const was = mode; mode = 'history'; let m; try { m = await import('./museum.js'); } catch { mode = was; return; } card(null); hud(); tip(''); $('#tags').textContent = ''; document.body.classList.add('reading'); museum = m; m.open(place, () => { document.body.classList.remove('reading'); if (was === 'menu') menu(place); else title(); }); }
+async function history(place) { const was = mode; mode = 'history'; let m; try { m = await import('./museum.js'); } catch { mode = was; return; } card(null); hud(); tip(''); $('#tags').textContent = ''; document.body.classList.add('reading'); lens(true); museum = m; m.open(place, () => { document.body.classList.remove('reading'); lens(false); if (was === 'menu') menu(place); else title(); }); }
 let museum = null;
+// Two thumbs at once must never zoom the page. The history corner is for reading, so there it can.
+const reading = () => document.body.classList.contains('reading'), lens = (on) => document.querySelector('meta[name=viewport]').setAttribute('content', `width=device-width,initial-scale=1${on ? '' : ',maximum-scale=1'}`);
+for (const n of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(n, (e) => { if (!reading()) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable && !reading()) e.preventDefault(); }, { passive: false });
 const check = (id, on, t) => `<label><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> ${t}</label>`;
 const KEYS = '<div class="keys"><p class="kb"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> run and climb</p><p class="kb"><kbd>Space</kbd> jump over holes, gaps and yourself</p><p class="kb"><kbd>Z</kbd> dig left <kbd>X</kbd> dig right</p><p class="kb"><kbd>R</kbd> rewind 3 seconds, once per jump</p><p class="kb"><kbd>Esc</kbd> back to the menu</p><p class="tb">Pad on the left to run and climb. Jump and dig on the right.</p></div>';
 function how() { card(`<div class="head"><h2>How to play</h2>${btn('front', 'Back')}</div><p>Grab your three pieces of gold, then run back to the alarm clock. That’s one jump. Next jump, the last you is in there too, doing the same thing again.</p>${KEYS}<p>Guards fall into the holes you dig. Don’t bump into yourself.</p>`); }
@@ -129,15 +142,23 @@ function menu(to) {
 }
 const WHY = { washed: ['The tide got you', 'High tide floods the whole ground floor. Be off it before the water comes up.'], squashed: ['The builders didn’t see you', 'Pink flashing floor means a block is on its way. Keep moving.'],  paradox: ['You bumped into yourself', 'Past you doesn’t look where he’s going. Jump over him next time.'], arrested: ['Past you got arrested', 'The gold he stole never happened. Next time, touch the cage before the ten seconds run out.'] };
 const GOT = { foreman: ['The Foreman got you', 'Dig a hole in front of him, or wait for him to turn around. You can’t jump over him, he just grabs you.'], gardener: ['The Gardener got you', 'You can’t trap her, but she stops to fill every hole she reaches. That buys you time.'], inspector: ['The Brick Inspector got you', 'Dig a hole somewhere else on his floor and he’ll walk off to fix it.'], usher: ['No ticket, no entry', 'He falls in holes like anyone else, if there’s sand to dig.'], lion: ['The lion got you', 'He’s faster than you. Let him pass, then go right behind him.'], bull: ['The bull got you', 'He’s faster than you, but he does fall in holes.'], leaper: ['The Bull Leaper got you', 'She jumps right over one hole. Dig two in a row.'], judge: ['Disqualified', 'The Judge stops to watch at each end of his walk. Go while he’s walking away.'], athlete: ['A runner flattened you', 'He never falls in holes, but you can jump over him. Time it.'], stargazer: ['The Stargazer saw it coming', 'He walks wherever your last self goes. Send that one the other way.'], runner: ['The Relay Runner got you', 'He sprints, then he rests. Go while he’s catching his breath.'], keeper: ['The Signal Keeper got you', 'He’s bad enough up close. If he sees you from a distance, everyone speeds up.'], captain: ['The Banquet Captain counted two of you', 'One of you on his floor is a waiter. Two is a problem.'], accountant: ['The Royal Accountant got you', 'He goes to count wherever gold went missing on his floor. Don’t hang around.'], skald: ['The Skald got you', 'He stops to sing at both ends of his walk. That’s your moment.'], ninja: ['That wasn’t you, that was the Ninja', 'He dresses up as one of your past selves. Look for the alarm clock. He doesn’t have one.'] };
-function failed(why) { fails++; if (why === 'paradox') stats.paradox++; else if (why !== 'squashed') stats.caught++; mode = 'fail'; fx('lose'); setTimeout(() => { if (mode !== 'fail') return; const [a, b] = why === 'caught' ? GOT[sim.by] : WHY[why], ticket = why === 'paradox' && stats.paradox === 3 ? '<p><b>Inspector Midnight, Time Police:</b> “Third paradox today. I’m writing you a ticket. It’s dated yesterday.”</p>' : ''; card(`<h2>${a}</h2><p>${b}</p>${ticket}<div class="row">${btn('again', 'Try this jump again', 'go')}${used ? '' : btn('undo', 'Rewind 3 seconds')}</div>${runs.length ? btn('redo', `Redo jump ${runs.length} instead`, 'plain') : ''}${fails >= 5 && !beaten(lv) ? btn('skip', 'Skip this heist', 'plain') : ''}`); }, 650); hud(); }
+// For what comes a moment later. Skipped if the player has left or restarted by then.
+const later = (ms, f) => { const s = sim, m = mode; setTimeout(() => { if (sim === s && mode === m) f(); }, ms); };
+function failed(why) { fails++; if (why === 'paradox') stats.paradox++; else if (why !== 'squashed') stats.caught++; mode = 'fail'; fx('lose'); later(650, () => { const [a, b] = why === 'caught' ? GOT[sim.by] : WHY[why], ticket = why === 'paradox' && stats.paradox === 3 ? '<p><b>Inspector Midnight, Time Police:</b> “Third paradox today. I’m writing you a ticket. It’s dated yesterday.”</p>' : ''; card(`<h2>${a}</h2><p>${b}</p>${ticket}<div class="row">${btn('again', 'Try this jump again', 'go')}${used ? '' : btn('undo', 'Rewind 3 seconds')}</div>${runs.length ? btn('redo', `Redo jump ${runs.length} instead`, 'plain') : ''}${fails >= 5 && !beaten(lv) ? btn('skip', 'Skip this heist', 'plain') : ''}`); }); hud(); }
 function stole() {
   runs.push(inputs.slice()); tracks = tracks.concat(sim.track); stats.holes.push(sim.dug); stats.secs.push(sim.t / 60); const n = tracks.length, L = LEVELS[lv]; fx('win'); mode = 'between'; hud();
-  if (n < L.loot.length) { persist(); setTimeout(() => card(`<h2>Jump ${n} done</h2><p>${(sim.t / 60).toFixed(1)} seconds, ${sim.dug} hole${sim.dug === 1 ? '' : 's'}. Now ${n === 1 ? 'past you is' : `all ${n} past yous are`} in there too, doing exactly what you just did.</p><div class="row">${btn('next', 'Jump back', 'go')}${btn('redo', `Redo jump ${n}`)}</div>`), 500); }
-  else setTimeout(replay, 700);
+  if (n < L.loot.length) { persist(); later(500, () => card(`<h2>Jump ${n} done</h2><p>${(sim.t / 60).toFixed(1)} seconds, ${sim.dug} hole${sim.dug === 1 ? '' : 's'}. Now ${n === 1 ? 'past you is' : `all ${n} past yous are`} in there too, doing exactly what you just did.</p><div class="row">${btn('next', 'Jump back', 'go')}${btn('redo', `Redo jump ${n}`)}</div>`)); }
+  else { award(); later(700, replay); }
 }
 function replay() { sim = new Sim(LEVELS[lv], tracks, false); mode = 'replay'; cast(); card(null); tip('All of you, at once'); song(6); fx('clock'); hud(); }
+// Medals and progress are saved the moment the last jump works, so leaving during the replay loses nothing.
+let haul = null;
+function award() {
+  const h = stats.holes.reduce((a, b) => a + b, 0), s = stats.secs.reduce((a, b) => a + b, 0), par = LEVELS[lv].par, won = [h <= par, !stats.caught, !stats.paradox], old = best[lv]; haul = { h, s, par, won };
+  best[lv] = { h: Number.isInteger(old?.h) ? Math.min(old.h, h) : h, m: (old?.m || 0) | won.reduce((n, w, i) => n | (w ? 1 << i : 0), 0) }; runs = []; persist(); resume = null;
+}
 function done() {
-  mode = 'done'; tip(''); hud(); const h = stats.holes.reduce((a, b) => a + b, 0), s = stats.secs.reduce((a, b) => a + b, 0); const par = LEVELS[lv].par, won = [h <= par, !stats.caught, !stats.paradox], old = best[lv]; best[lv] = { h: Number.isInteger(old?.h) ? Math.min(old.h, h) : h, m: (old?.m || 0) | won.reduce((n, w, i) => n | (w ? 1 << i : 0), 0) }; runs = []; persist(); resume = null;
+  mode = 'done'; tip(''); hud(); const { h, s, par, won } = haul;
   if (lv === LEVELS.length - 1) return ending(s, h);
   const medal = (ok, a, b) => `<li class="${ok ? 'on' : ''}"><b>${a}</b>${b}</li>`, nx = LEVELS[lv + 1], leave = (nx.place || 'egypt') !== (LEVELS[lv].place || 'egypt');
   card(`<h2>${LEVELS[lv].big ? 'The big score!' : 'Robbery complete'}</h2><p>${LEVELS[lv].out || ''} ${tracks.length} jumps, ${s.toFixed(0)} seconds of stealing, ${h} hole${h === 1 ? '' : 's'} dug.</p><ul class="medals">${medal(won[0], 'Laziest thief', par ? `${par} holes or fewer` : 'No holes at all')}${medal(won[1], 'Never caught', 'By any guard')}${medal(won[2], 'Knows himself', 'No bumps')}</ul><div class="row">${btn('onward', leave ? `Travel to ${LOOK[nx.place].name}` : `Next: ${nx.name}`, 'go')}${btn('watch', 'Watch it again')}</div>${btn('menu', 'Pick a heist', 'plain')}`);
@@ -155,6 +176,7 @@ $('#card').addEventListener('click', (e) => {
   else if (b.id === 'ok') { card(null); mode = 'ready'; tip(LEVELS[lv].tips[0]); hud(); canvas.focus({ preventScroll: true }); } else if (b.id === 'skip') { best[lv] = { s: 1 }; runs = []; resume = null; persist(); if (lv + 1 < LEVELS.length) begin(lv + 1); else ending(); }
   else if (b.id === 'again') jump(); else if (b.id === 'undo') rewind(); else if (b.id === 'redo') redo(); else if (b.id === 'next') { fx('clock'); jump(); } else if (b.id === 'onward') begin(lv + 1); else if (b.id === 'watch') replay(); else if (b.id === 'menu' || b.id === 'pick') menu(); else if (b.id === 'title') title(); else if (b.id === 'front') front(); else if (b.id === 'hist') history(); else if (b.id === 'about') history(tab); else if (b.id === 'how') how(); else if (b.id === 'settings') settings(); else if (b.id === 'play') begin(upNext() < 0 ? 0 : upNext());
   else if (b.id === 'wipe') { if (b.dataset.sure) { for (const k in best) delete best[k]; runs = []; resume = null; persist(); front(); } else { b.dataset.sure = 1; b.textContent = 'Sure? Every heist and medal goes. Press again to erase.'; } } else if (b.id === 'back') { card(null); mode = 'ready'; }
+  if (mode === 'title' || mode === 'menu') song(3, 'crew');
 });
 // Pointing at a heist in the menu shows its map behind the card.
 let peekAt = 0; const peek = (e) => { const b = e.target.closest?.('[data-lv]'); if (!b || b.disabled || mode !== 'menu' || +b.dataset.lv === lv) return; clearTimeout(peekAt); peekAt = setTimeout(() => { if (mode !== 'menu' || !b.isConnected) return; lv = +b.dataset.lv; build(LEVELS[lv]); sim = new Sim(LEVELS[lv]); cast(); }, 160); };
@@ -191,11 +213,10 @@ let alarmOn = false, clk = 0, stageReady = false; const V = new THREE.Vector3();
 function step() {
   let b = 0; if (mode === 'play') { b = window.__hold && window.__feed ? window.__feed.shift() ?? 0 : bitsNow(); inputs.push(b); } sim.step(b);
   for (const [n, a, c, d] of sim.events.splice(0)) { if (n === 'dig') { fx('dig'); puff(X(a), c + 0.6, 12, ['#f4d79c', '#d9a95f', '#fff0cc']); } else if (n === 'fill') { fx('fill'); puff(X(a), c + 0.8, 5, ['#f4d79c'], 1.4); } else if (n === 'gold') { fx('gold'); const [x, y] = LEVELS[lv].loot[a][c]; puff(X(x), y + 0.3, 8, ['#ffc52e', '#ffe07a']); hud(); } else if (n === 'trap') fx('trap'); else if (n === 'vine') { fx('win'); puff(X(a), c + 1, 14, ['#6cbd4a', '#4aa84c', '#ff9fc6'], 4); } else if (n === 'notice') fx('gate'); else if (n === 'smash') { fx('slam'); puff(X(a), c + 0.8, 20, ['#fff6e2', '#f1dfb8', '#d9c49a'], 3); } else if (n === 'splash') { fx('trap'); puff(X(a), c + 0.3, 10, ['#38b4e8', '#ffffff'], 3); } else if (n === 'crack') { fx('dig'); puff(X(a), c + 0.6, 8, ['#a87a45', '#8f6536'], 1); } else if (n === 'alarm') { fx('cage'); alarmOn = true; tip('Alarm! Every guard is faster for a few seconds.'); } else if (n === 'toll') { fx('lose'); tip('The Caravan Master took a piece of your gold as a toll. It’s back where you found it.'); hud(); } else if (n === 'hop') fx('hop'); else if (n === 'slam') { fx('slam'); puff(X(a), c + 0.1, 14, ['#e0a860', '#f4d79c', '#fff0cc'], 2); } else if (n === 'gate') fx('gate'); else if (n === 'cage') { fx('cage'); tip(`Past ${NAME[a + 1] || 'you'} got arrested! Touch the cage to free him.`); } else if (n === 'freed') { fx('win'); tip(''); } else if (n === 'poof') { puff(X(a / U), c / U + 0.6, 10, ['#ffffff', '#8fd0f5', '#ff9fc6'], 2); } }
-  if (mode === 'title') { if (sim.state !== 'play' && acc >= 0) { acc = -1e9; setTimeout(() => { if (mode === 'title') swap(); }, 900); } return; }
-  if (sim.state === 'fail') failed(sim.why); else if (sim.state === 'win') { if (mode === 'replay') { mode = 'wait'; setTimeout(done, 700); } else stole(); }
+  if (sim.state === 'fail') failed(sim.why); else if (sim.state === 'win') { if (mode === 'replay') { mode = 'wait'; later(700, done); } else stole(); }
 }
 function draw(dt) {
-  clk += dt; const t = clk, moving = (mode === 'title' && !calm) || mode === 'play' || mode === 'replay' || mode === 'wait';
+  clk += dt; const t = clk, moving = mode === 'play' || mode === 'replay' || mode === 'wait';
   if (sim && set) {
     const L = LEVELS[lv];
     for (const h of sim.holes.values()) { const k = h.y * COLS + h.x; if (!sand.has(k)) { hide(bricks, brickAt.get(k)); bricks.instanceMatrix.needsUpdate = true; const m = mesh((b) => { b.box(0, 0, 0, 0.98, 1, 2.2, LOOK[L.place || 'egypt'].fill, { ch: 0.04 }); }); m.position.set(X(h.x), h.y, 0); m.lip = mesh((b) => { for (let i = 0; i < 5; i++) b.box(-0.39 + i * 0.195, 0, 1.02, 0.19, [0.62, 0.5, 0.58, 0.46, 0.6][i], 0.24, LOOK[L.place || 'egypt'].lip, { j: 0.05, ch: 0.03 }); b.box(0, 0, -0.95, 0.98, 0.98, 0.2, '#8f6236', { ch: 0.03 }); }); m.lip.position.copy(m.position); set.add(m, m.lip); sand.set(k, m); } sand.get(k).scale.y = h.pad ? (h.who ? 0.3 : 0.97) : Math.max(0.001, 1 - h.life / 200) * (h.who ? 0.3 : 0.98); sand.get(k).visible = h.life < 200 || h.pad; }
@@ -225,14 +246,15 @@ function draw(dt) {
   }
   if (stageMap?.mood.lamp) { const e = sim && (sim.p || sim.ghosts.at(-1)); lamp.position.set(e ? X(e.x / U) : 0, e ? e.y / U + 1.5 : 8, 3); } if (scene.fog) { scene.fog.near = view.d + 5; scene.fog.far = view.d + 62; }
   if (!calm || !stageReady) { stageTicks.forEach((f) => f(calm ? 0 : t)); stageReady = true; }
+  if (mode === 'title') { const w = calm ? 9 : t % 7, buzz = w < 0.9 ? Math.sin(t * 34) * 0.05 : 0; clock.scale.setScalar(4.1); clock.rotation.z = buzz; party.forEach((q) => { const b = calm ? 0 : Math.max(0, Math.sin((w - 0.15 - q.p * 0.05) * 7)) * (w < 1.1 ? 1 : 0); q.a.position.y = q.y + b * 0.9; q.a.rotation.y = q.turn + (calm ? 0 : Math.sin(t * 0.8 + q.p) * 0.16); q.a.userData.pose(calm ? 0 : t + q.p, b > 0.1 ? 'stuck' : 'idle'); }); }
   if (mode === 'end') party.forEach((q) => { const b = calm ? 0 : Math.abs(Math.sin(t * 3.6 + q.p)); q.a.position.y = q.y + b * 0.45; q.a.rotation.y = calm ? 0 : Math.sin(t * 1.8 + q.p) * 0.5; q.a.userData.pose(t + q.p, b > 0.25 ? 'stuck' : 'idle'); });
   dust.forEach((d, i) => { if (d.life <= 0) return; d.life -= dt; if (d.life <= 0) return hide(bits, i); d.vy -= 12 * dt; d.x += d.vx * dt; d.y += d.vy * dt; dummy.position.set(d.x, d.y, d.z); dummy.rotation.set(d.r + t * 5, d.r, 0); dummy.scale.setScalar(Math.min(1, d.life * 3)); dummy.updateMatrix(); bits.setMatrixAt(i, dummy.matrix); }); bits.instanceMatrix.needsUpdate = true;
   const hv = view.d * tan, hw = hv * camera.aspect, off = 70 / Math.max(1, box.clientHeight) * hv; if (view.follow && sim && !['title', 'history', 'menu', 'end'].includes(mode)) { const e = sim.p || sim.ghosts.at(-1) || { x: 13 * U, y: U }; aimAt.set(Math.max(-14 + Math.min(14, hw), Math.min(14 - Math.min(14, hw), X(e.x / U))), Math.max(Math.min(hv - 0.6, 8), Math.min(Math.max(17 - hv, 8), e.y / U + 1)), 0); } else aimAt.set(0, mode === 'end' ? 9.9 : 7.35, 0);
   at.lerp(aimAt, Math.min(1, dt * 6)); camera.position.set(at.x * 0.96 + (view.follow ? 0 : 1.2), at.y + off + view.d * 0.13, view.d); camera.lookAt(at.x, at.y + off, 0); renderer.render(scene, camera);
 }
 let last = 0; function loop(now) { requestAnimationFrame(loop); if (window.__hold) return; const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; if (mode === 'history') return; tickFor(dt); draw(dt); }
-function tickFor(dt) { if (mode === 'ready' && (pad | dig | hop | tap || down.size)) { mode = 'play'; tip(''); hud(); } if (mode === 'title') { if (calm || sim.state !== 'play') return; acc = Math.max(0, acc) + dt * 60; while (acc >= 1 && mode === 'title' && sim.state === 'play') { acc -= 1; step(); } } else if (mode === 'play' || mode === 'replay') { acc += dt * 60 * (mode === 'play' && opt.slow ? 0.7 : 1); while (acc >= 1 && (mode === 'play' || mode === 'replay')) { acc -= 1; step(); if (inputs.length === 1) hud(); } if (inputs.length > 17000) jump(); } else acc = 0; }
+function tickFor(dt) { if (mode === 'ready' && (pad | dig | hop | tap || down.size)) { mode = 'play'; tip(''); hud(); } if (mode === 'play' || mode === 'replay') { acc += dt * 60 * (mode === 'play' && opt.slow ? 0.7 : 1); while (acc >= 1 && (mode === 'play' || mode === 'replay')) { acc -= 1; step(); if (inputs.length === 1) hud(); } if (inputs.length > 17000) jump(); } else acc = 0; }
 
 window.claude?.hot?.snapshot?.(() => (runs.length ? { lv, easy: opt.easy, runs: runs.map(pack), stats } : {})); window.claude?.hot?.ready?.((d) => { const r = restore(d); if (r) { resume = r; if (mode === 'title') front(); } });
 sim = null; title(); requestAnimationFrame(loop);
-if (window.__hold) window.__game = { tickFor, draw, step, begin, menu, title, history, show, ending, best, LEVELS, get mode() { return mode; }, get sim() { return sim; }, get stats() { return stats; }, view, setTracks(l, r) { runs = r.map(unpack); tracks = rebuild(LEVELS[l], runs); stats = { holes: r.map(() => 0), secs: r.map(() => 10), paradox: 0, caught: 0 }; begin(l, false); }, info: () => renderer.info };
+if (window.__hold) window.__game = { tickFor, draw, step, begin, menu, title, history, ending, song: () => band?.id, get band() { return band; }, best, LEVELS, get mode() { return mode; }, get sim() { return sim; }, get stats() { return stats; }, view, setTracks(l, r) { runs = r.map(unpack); tracks = rebuild(LEVELS[l], runs); stats = { holes: r.map(() => 0), secs: r.map(() => 10), paradox: 0, caught: 0 }; begin(l, false); }, info: () => renderer.info };
