@@ -1,0 +1,3 @@
+// The history corner, one file per place, oldest first.
+import egypt from './egypt.js'; import babylon from './babylon.js'; import mohenjo from './mohenjo.js'; import crete from './crete.js'; import inca from './inca.js'; import maya from './maya.js'; import china from './china.js'; import olympia from './olympia.js'; import rome from './rome.js'; import petra from './petra.js'; import mali from './mali.js'; import norse from './norse.js'; import japan from './japan.js'; import majapahit from './majapahit.js';
+export const HISTORY = [egypt, babylon, mohenjo, crete, olympia, rome, petra, maya, norse, mali, majapahit, china, inca, japan];
